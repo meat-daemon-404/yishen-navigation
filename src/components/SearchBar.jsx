@@ -108,15 +108,32 @@ export function SearchBar({ placeholder = '搜索网站：标题 / URL / 描述'
     navigate(`/website/${site.id}`);
   };
 
+  const dismiss = () => {
+    // 保留搜索词，但不让防抖计时器或迟到的响应重新打开列表。
+    clearTimeout(timerRef.current);
+    reqSeq.current += 1;
+    setOpen(false);
+    setLoading(false);
+    setActiveIndex(-1);
+  };
+
+  const isStale = normalizeQuery(query) !== resultsQuery;
+  const showDropdown = open && !isStale;
+
   const onKeyDown = (e) => {
-    if (e.key === 'ArrowDown') {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (!showDropdown || !results.length) return;
       e.preventDefault();
-      if (results.length > 0) setActiveIndex((i) => Math.min(i + 1, results.length - 1));
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      if (results.length > 0) setActiveIndex((i) => Math.max(i - 1, 0));
+      const step = e.key === 'ArrowDown' ? 1 : -1;
+      setActiveIndex((i) => Math.max(0, Math.min(i + step, results.length - 1)));
     } else if (e.key === 'Enter') {
       e.preventDefault();
+      // 关闭后第一次回车只展示结果，不跳转到隐藏的作品。
+      if (!showDropdown) {
+        if (!isStale && !loading && results.length) setOpen(true);
+        else if (normalizeQuery(query)) runSearch(query);
+        return;
+      }
       const decision = resolveSearchEnterTarget({
         query,
         resultsQuery,
@@ -130,23 +147,17 @@ export function SearchBar({ placeholder = '搜索网站：标题 / URL / 描述'
         runSearch(query);
       }
     } else if (e.key === 'Escape') {
-      setOpen(false);
+      dismiss();
     }
   };
 
   const clear = () => {
-    clearTimeout(timerRef.current);
-    reqSeq.current += 1;
+    dismiss();
     setQuery('');
     setResults([]);
     setResultsQuery('');
-    setOpen(false);
-    setLoading(false);
     setError(null);
-    setActiveIndex(-1);
   };
-
-  const isStale = normalizeQuery(query) !== resultsQuery;
 
   return (
     <div className="ym-search" ref={boxRef}>
@@ -169,7 +180,7 @@ export function SearchBar({ placeholder = '搜索网站：标题 / URL / 描述'
         )}
       </div>
 
-      {open && !isStale && (
+      {showDropdown && (
         <div className="ym-search-dropdown" role="listbox" aria-label="搜索结果">
           {error ? (
             <div className="ym-search-empty">{error}</div>
