@@ -21,7 +21,7 @@ function feedCursor(value, order) {
   let cursor;
   try {cursor=JSON.parse(value);} catch { /* Invalid cursor. */ }
   const numeric=order==="replies" || order==="hot";
-  if (!Array.isArray(cursor) || cursor.length!==5 || ![0,1].includes(cursor[0])
+  if (!Array.isArray(cursor) || cursor.length!==5 || ![0,1,2,3,4,5].includes(cursor[0])
       || !(numeric ? Number.isSafeInteger(cursor[1]) && cursor[1]>=0 : typeof cursor[1]==="string" && cursor[1].length<=40)
       || !cursor.slice(2).every((key,index)=>typeof key==="string" && key.length<=(index===2 ? 128 : 40))) {
     throw new Problem(400,"列表位置已失效，请重新查询。");
@@ -61,10 +61,14 @@ function parseFeed(params, actor) {
 function rankQuery(db, options, now, cursor, limit) {
   const cutoff=new Date(now-7*86400_000).toISOString(), end=new Date(now).toISOString();
   const score=scores[options.order];
+  // Existing 0/1 cursors finish in the old pinned-only order. New feeds use
+  // disjoint rank codes 2..5 so featured order remains stable across pages.
+  const pinRank = options.pinnedFirst===false ? "0"
+    : cursor && cursor[0]<2 ? "p.pinned" : "2 + 2*p.pinned + p.featured";
   const cursorFilter=cursor ? "WHERE (pinned,score,active,published,id)<(?,?,?,?,?)" : "";
   return db.prepare(`${publicReplies},${dateTable},
     visible_posts AS (
-      SELECT p.id,${options.pinnedFirst===false ? "0" : "p.pinned"} AS pinned,p.type,COALESCE(d.iso,p.published,p.date) AS published
+      SELECT p.id,${pinRank} AS pinned,p.type,COALESCE(d.iso,p.published,p.date) AS published
       FROM posts p LEFT JOIN seed_dates d ON d.raw=COALESCE(p.published,p.date)
       WHERE p.decision='allow' AND ${options.where}
     ), discussion AS (

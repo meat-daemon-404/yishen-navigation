@@ -252,7 +252,7 @@ async function editPost(db,actor,id,data) {
   const date = new Date().toISOString();
   const {statement,values} = publicationReason(verdict,actor,date);
   const update = db.prepare(`UPDATE posts SET title=?,body=?,policy=?,decision=?,reason=${statement},reviewed=0,
-    date=CASE WHEN ?='review' THEN ? ELSE date END
+    date=CASE WHEN ?='review' THEN ? ELSE date END${verdict.decision === "review" ? ",featured=0,featured_at=NULL" : ""}
     WHERE id=? AND owner=? AND decision='allow' AND title=? AND body=? AND policy IS NOT DISTINCT FROM ? AND ${activeMember}
     RETURNING id,decision,reason`)
     .bind(title,body,policy ? JSON.stringify(policy) : null,verdict.decision,...values,verdict.decision,date,id,actor.id,
@@ -349,10 +349,13 @@ async function postAction(db, actor, id, action, data, store = null) {
       throw new Problem(403,"只有审核员、宗主或本圈版主可以设置精选。");
     }
     if (on) {
-      const board = target.circle ? "circle" : "type";
-      const key = target.circle || target.type;
+      // 与导航板块一致：官方发布、经验与资源各共享三个公共名额；圈子独立计算。
+      const types = ["letter","release"].includes(target.type) ? ["letter","release"]
+        : ["experience","resource"].includes(target.type) ? ["experience","resource"] : [target.type];
+      const board = target.circle ? "circle=?" : `circle IS NULL AND type IN (${types.map(()=>"?").join(",")})`;
+      const boardKeys = target.circle ? [target.circle] : types;
       const used = await db.prepare(`SELECT COUNT(*) AS n FROM posts
-        WHERE featured=1 AND decision='allow' AND ${board}=? AND id<>?`).bind(key,target.id).first();
+        WHERE featured=1 AND decision='allow' AND ${board} AND id<>?`).bind(...boardKeys,target.id).first();
       if (Number(used.n) >= 3) throw new Problem(409,"每个板块最多 3 篇精选帖，请先取消一篇再设置。");
     }
     const now = new Date().toISOString();

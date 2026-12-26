@@ -85,12 +85,14 @@ async function changeDecision(db, actor, table, predicate, keys, decision, reaso
   // 流水编号先生成，下架时按它关闭同一事务里的相关举报（#237-15）。
   const event = crypto.randomUUID();
   const attachmentClause = clearAttachment ? ",attachment=NULL" : "";
+  // 下架、撤回或退回的主帖自动退出精选，日后恢复/复核通过不占回旧名额。
+  const featureClause = table === "posts" && decision !== "allow" ? ",featured=0,featured_at=NULL" : "";
   // 处置与流水使用同一个条件和事务。重试或他人已处理时不会写入重复流水。
   const [, result] = await db.batch([
     db.prepare(`${publicReplies} INSERT INTO moderation_events(id,target,actor,action,reason,date)
       SELECT ?,id,?,?,?,? FROM ${table} WHERE ${predicate}`)
       .bind(event,actor.id,restore ? "restore" : decision,reason,date,...keys),
-    db.prepare(`${publicReplies} UPDATE ${table} SET decision=?,reason=?,reviewed=1${attachmentClause},
+    db.prepare(`${publicReplies} UPDATE ${table} SET decision=?,reason=?,reviewed=1${attachmentClause}${featureClause},
       published=CASE WHEN ?='allow' THEN COALESCE(published,?) ELSE published END
       WHERE ${predicate} RETURNING id`).bind(decision,reason,decision,date,...keys),
     ...(post ? closeHiddenReports(db, actor, post, reply, event, reason, date) : []),
