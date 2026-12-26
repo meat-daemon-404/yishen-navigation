@@ -132,7 +132,7 @@ function RenewalAction({ membership, onRenew }) {
   const renewal = membership?.renewal;
   if (!onRenew) return null;
   if (renewal?.state === "pending") return <p className="ym-co-muted">续期申请已提交，等审核员处理。</p>;
-  if (renewal?.state === "extended") return <p className="ym-co-muted">已完成续期，刷新后显示新的到期日。</p>;
+  // 此组件只在可续期时显示；上个周期的已批准记录不能挡住本次申请。
   if (renewal?.state === "rejected") return <p className="ym-co-muted">续期申请未通过，请联系邀请人。</p>;
   return <div className="ym-co-hero-actions">
     <button type="button" className="ym-co-secondary" onClick={onRenew}>申请续期</button>

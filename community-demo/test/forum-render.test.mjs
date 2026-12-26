@@ -41,7 +41,7 @@ before(async ()=>{
   await build({
     absWorkingDir:fileURLToPath(new URL("..",import.meta.url)),
     stdin:{contents:`export { CommunityThread } from "./ui/CommunityThread.jsx";
-      export { ComposeDialog } from "./ui/CommunityHome.jsx";`,resolveDir:".",loader:"js"},
+      export { CommunityShell, ComposeDialog } from "./ui/CommunityHome.jsx";`,resolveDir:".",loader:"js"},
     bundle:true,format:"esm",platform:"node",outfile,write:true,logLevel:"silent",
     external:["react","react-dom","react/*","react-dom/*"],loader:{".sql":"text"},
     define:{"__YIMEN_PUBLIC_PREVIEW__":"false"},
@@ -52,6 +52,7 @@ before(async ()=>{
   const report=console.error;
   console.error=(message,...rest)=>{if (!String(message).includes("useLayoutEffect")) report(message,...rest);};
   globalThis.window ??= {history:{state:null,replaceState(){}},scrollTo(){},location:new URL("https://community.test/")};
+  window.matchMedia ??= () => ({matches:true});
   globalThis.sessionStorage ??= memoryStorage();
   globalThis.localStorage ??= memoryStorage();
 
@@ -112,4 +113,38 @@ test("#305 问答帖页显示「有用」按钮和排序切换，已采纳回答
   // 追问不显示「有用」。
   const followup=html.slice(html.indexOf('id="reply-r-followup"'));
   assert.doesNotMatch(followup.slice(0,followup.indexOf("</article>")),/有用/);
+});
+
+test("#304 续期获批不应遮挡下一周期的续期按钮，停用成员没有入口", async t => {
+  // 真实 API 快照驱动首页和到期页；不依赖系统日期或等待 30 天。
+  let now=Date.now();
+  t.mock.method(Date,"now",()=>now);
+  const env={DB:database(),COMMUNITY_REVIEWERS:"operator@example.test"};
+  const member=client(env,"cycle_reader"), reviewer=client(env,"operator");
+  const {user}=(await member()).data;
+  const code=(await reviewer(root+"/invite",{account:user.id})).data.code;
+  assert.equal((await member(root+"/verify",{code})).status,200);
+  const renew=()=>member(root+"/membership/renew",{});
+  const approve=()=>reviewer(root+"/review/membership/"+user.id,{action:"extend"});
+  const page=async ()=>renderToStaticMarkup(React.createElement(ui.CommunityShell,{
+    state:(await member()).data,view:"all",query:"",highlights:[],onRenew:noop,
+  }));
+  const button=/>申请续期<\/button>/, day=86_400_000;
+  assert.doesNotMatch(await page(),button); // 新加入，尚未进入窗口。
+  now+=23*day;
+  assert.match(await page(),button);
+  assert.equal((await renew()).status,200);
+  assert.match(await page(),/续期申请已提交/);
+  assert.equal((await approve()).status,200);
+  assert.doesNotMatch(await page(),button); // 刚续好，有效期还有 30 天。
+  now+=24*day;
+  assert.match(await page(),button); // 新周期剩 6 天：上次完成不代表这次已提交。
+  now+=7*day;
+  assert.match(await page(),button); // 次月已到期，允许无需邀请码再申请。
+  assert.equal((await renew()).status,200);
+  assert.match(await page(),/续期申请已提交/);
+  assert.equal((await approve()).status,200);
+  assert.equal((await reviewer(root+"/invite",{account:user.id,action:"suspend"})).status,200);
+  assert.doesNotMatch(await page(),button);
+  assert.equal((await renew()).status,403);
 });
