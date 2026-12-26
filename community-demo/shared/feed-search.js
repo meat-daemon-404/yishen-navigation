@@ -19,7 +19,7 @@ export function searchText(fields) {
 
 export function matchFeedPost(post, keywords, {types,profiles,resources,circles}) {
   if (!keywords.length) return {replyId:null};
-  const text=searchText([post.title,post.body,post.authorName || profiles[post.author]?.name,
+  const text=searchText([post.title,post.body,post.authorSchool,post.authorName || profiles[post.author]?.name,
     types[post.type]?.label,circles.get(post.circle),resources.get(post.resource),post.attachment?.name,
     post.policy?.school,post.policy?.department,post.policy?.cohort]);
   const missing=keywords.filter(word=>!text.includes(word));

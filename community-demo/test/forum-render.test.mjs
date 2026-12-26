@@ -41,7 +41,7 @@ before(async ()=>{
   await build({
     absWorkingDir:fileURLToPath(new URL("..",import.meta.url)),
     stdin:{contents:`export { CommunityThread } from "./ui/CommunityThread.jsx";
-      export { ComposeDialog } from "./ui/CommunityHome.jsx";`,resolveDir:".",loader:"js"},
+      export { ComposeDialog, CommunityFeed, SchoolFilter } from "./ui/CommunityHome.jsx";`,resolveDir:".",loader:"js"},
     bundle:true,format:"esm",platform:"node",outfile,write:true,logLevel:"silent",
     external:["react","react-dom","react/*","react-dom/*"],loader:{".sql":"text"},
     define:{"__YIMEN_PUBLIC_PREVIEW__":"false"},
@@ -112,4 +112,17 @@ test("#305 问答帖页显示「有用」按钮和排序切换，已采纳回答
   // 追问不显示「有用」。
   const followup=html.slice(html.indexOf('id="reply-r-followup"'));
   assert.doesNotMatch(followup.slice(0,followup.indexOf("</article>")),/有用/);
+});
+
+test("#195 同校筛选按钮独立于分页内容，资料板块可渲染",()=>{
+  const base={...state,posts:[],user:{...state.user,profile:{...state.user.profile,school:"测试大学"}}};
+  const feed=(view,extra={})=>renderToStaticMarkup(React.createElement(ui.CommunityFeed,
+    {state:base,query:"",topic:"",order:"newest",view,highlights:[],...extra}));
+  const renderToggle=(school,active)=>renderToStaticMarkup(React.createElement(ui.SchoolFilter,{school,active}));
+  assert.match(renderToggle("测试大学",false),/aria-pressed="false"/);
+  assert.match(renderToggle("测试大学",true),/aria-pressed="true"/);
+  assert.equal(renderToggle("",false),"");
+  assert.match(feed("knowledge-materials"),/成员资料/);
+  assert.match(feed("discussion",{serverPage:{matches:{},more:true}}),/当前页没有匹配的帖子/);
+  assert.match(feed("discussion"),/暂无帖子/);
 });

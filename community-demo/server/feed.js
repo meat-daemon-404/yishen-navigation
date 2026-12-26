@@ -43,8 +43,9 @@ function parseFeed(params, actor) {
       || resource && !seed.resources.some(item=>item.id===resource)) {
     throw new Problem(400,"请检查帖子列表的筛选、排序和每页数量。");
   }
-  const where=[scopes[view]];
-  const keys=view==="saved" ? [actor.id] : [];
+  // 可见性必须先于排名和 LIMIT：私密圈帖子不能占去可见页的名额。
+  const where=[scopes[view],circleVisible("p")];
+  const keys=view==="saved" ? [actor.id,actor.id] : [actor.id];
   if (circle==="community") where.push("p.circle IS NULL");
   else if (circle) {
     where.push("p.circle=?");

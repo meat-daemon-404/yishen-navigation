@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { communityJoinReturn, communityPage } from '../shared/routes.js';
 import './community.css';
 import { Button, Dialog, StatePanel } from './CommunityUI.jsx';
-import { CommunityShell, CommunityFeed, ComposeDialog, materialsView, navigation, WorkDiscussion } from './CommunityHome.jsx';
+import { CommunityShell, CommunityFeed, SchoolFilter, ComposeDialog, materialsView, navigation, WorkDiscussion } from './CommunityHome.jsx';
 import { CommunityThread } from './CommunityThread.jsx';
 import { feedOrders, homeHighlights } from './feedSort.js';
 import { ActivityDialog, CircleDialog, ContentDialog, JoinIdentity, NavigationLogin, ResourceLink, ReviewPanel, VerificationForm } from './PilotDialogs.jsx';
@@ -131,6 +131,7 @@ function App() {
   const [route,setRoute] = useState(locationState);
   const [snapshot,setSnapshot] = useState(null), [connection,setConnection] = useState('');
   const [featured,setFeatured] = useState(null);
+  const [schoolFilter,setSchoolFilter] = useState(null);
   const feedCache = useRef(new Map());
   // #252 服务端分页：发帖/编辑/撤回/下架/回复这类写操作会同时改动多条帖子，已加载的每一页都会过期。
   // ServerFeed 用自己的 ref 存页面，只让它 recheck 最后一页，前面几页的旧标题、旧回复数会留在界面上。
@@ -222,6 +223,10 @@ function App() {
   const signedIn = Boolean(snapshot?.user);
   const admitted = Boolean(snapshot?.user?.admitted);
   const pagedFeed = Boolean(snapshot?.feedQueryAvailable);
+  // 资料尚未设置学校时不启用筛选；按身份与学校绑定，避免切换模拟账号后沿用旧筛选。
+  const mySchool = snapshot?.user?.profile?.school || '';
+  const sameSchool = Boolean(admitted && mySchool && schoolFilter?.viewerId === snapshot.user.id
+    && schoolFilter?.school === mySchool);
   const reviewer = route.screen === 'review' && snapshot?.canReview ? snapshot.user?.id : null;
   reviewActor.current = reviewer;
   const refreshReview = useCallback(async (signal) => {
@@ -330,6 +335,7 @@ function App() {
         if (data.user?.id !== viewer.current) {
           // 换了身份：清掉另取的帖子，它们的「是否本人」等字段属于上一个身份。
           viewer.current = data.user?.id;
+          setSchoolFilter(null);
           feedCache.current.clear();
           generation.current++;
           allLoadedAt.current = 0;
@@ -377,7 +383,7 @@ function App() {
     setLookup({id:route.postId, status:'loading'});
     refreshPost(route.postId);
   }, [admitted, route.postId, knownPost, lookup, refreshPost]);
-  const wantsAll = !pagedFeed && admitted && (route.view !== 'all' || Boolean(route.query.trim()) || route.order !== 'active'
+  const wantsAll = !pagedFeed && admitted && (sameSchool || route.view !== 'all' || Boolean(route.query.trim()) || route.order !== 'active'
     || overlay?.kind === 'resource' || overlay?.kind === 'activity');
   const viewerId = snapshot?.user?.id;
   useEffect(() => {
@@ -422,7 +428,8 @@ function App() {
   const view = Object.hasOwn(labels,route.view) || state.circles.some(c => 'circle-'+c.id === route.view) ? route.view : 'all';
   const current = route.postId && state.posts.find(p => p.id === route.postId);
   const viewLabel = labels[view] || state.circles.find(c => 'circle-'+c.id === view)?.name || '社区首页';
-  const highlights = view === 'all' && !route.postId && !profileScreen && !route.query.trim()
+  // 同校列表展示全部合格帖子，包括平时显示在重点区的帖子。
+  const highlights = !sameSchool && view === 'all' && !route.postId && !profileScreen && !route.query.trim()
     ? pagedFeed ? (featured?.viewerId===viewerId ? featured.posts : []) : homeHighlights(state.posts) : [];
 
   // #309：标签页标题跟随当前页面；拿不到内容（未入会、无权限、已撤回）时只用站点名，不泄露标题。
@@ -810,18 +817,22 @@ function App() {
       return restrictedPage('这条帖子暂时不可查看', '帖子可能已经撤回、下架，或链接已失效。');
     }
 
-    const props={state,view,query:route.query,topic:route.topic,order:route.order,highlights,
+    const schoolToggle = <SchoolFilter school={mySchool} active={sameSchool}
+      onChange={enabled => setSchoolFilter(enabled ? {viewerId,school:mySchool} : null)}/>;
+    const props={state,view,query:route.query,topic:route.topic,order:route.order,highlights,sameSchool,
       onTopic:value=>go(listUrl(view,route.query,route.order,value),{}),
       onPost:openPost,onSave:save,onSearchAll:()=>searchAll(route.query),
       onProfile:openProfile,onResource:id=>setOverlay({kind:'resource',id})};
-    if (!pagedFeed) return <CommunityFeed {...props} older={!wantsAll && olderCursor ? ()=>loadOlder(olderCursor) : null}/>;
+    if (!pagedFeed) return <>{schoolToggle}<CommunityFeed {...props}
+      older={!wantsAll && olderCursor ? ()=>loadOlder(olderCursor) : null}/></>;
     const circleView=view.startsWith('circle-');
     const params=new URLSearchParams({view:circleView ? 'all' : view,sort:route.order,limit:'20'});
     if (circleView) params.set('circle',view.slice(7));
     if (route.query) params.set('q',route.query);
+    if (sameSchool) params.set('school',mySchool);
     if (view===materialsView && route.topic) params.set('circle',route.topic);
     const endpoint='/api/community/posts?'+params;
-    return <ServerFeed key={viewerId+':'+endpoint+':'+feedRevision} request={request} endpoint={endpoint} revision={snapshot}
+    return <>{schoolToggle}<ServerFeed key={viewerId+':'+endpoint+':'+feedRevision} request={request} endpoint={endpoint} revision={snapshot}
       cache={feedCache.current} query={route.query} render={(pagePosts,serverPage)=>{
         // 点开列表里的帖子时先把这一条放进 extra：compact 快照下 snapshot.posts 是空的，
         // 不先注入就会先闪一下「正在打开帖子…」再等单帖 GET 回来。服务端返回的帖子已含回复，可直接渲染。
@@ -831,7 +842,7 @@ function App() {
           openPost(id,anchor);
         }
         return <CommunityFeed {...props} state={{...state,posts:pagePosts}} serverPage={serverPage} onPost={openFromPage}/>;
-      }}/>;
+      }}/></>;
   }
 
   return <>
