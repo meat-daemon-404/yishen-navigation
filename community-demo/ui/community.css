@@ -294,6 +294,7 @@ body { margin: 0; }
   font-weight: 650;
 }
 .ym-co-home-intro p + p { margin-top: 5px; }
+.ym-co-highlight-shortcut { display: none; }
 .ym-co-highlights {
   min-width: 0;
   border: 1px solid var(--ym-border);
@@ -899,6 +900,7 @@ body { margin: 0; }
   .ym-co-content > .ym-co-highlights { order: 3; margin-top: 14px; }
   .ym-co-home.ym-co-hero { min-height: 0; padding: 12px 11px; gap: 8px; }
   .ym-co-home .ym-co-home-intro p + p { display: none; }
+  .ym-co-home .ym-co-highlight-shortcut { display: inline-flex; align-items: center; justify-self: start; min-height: 44px; color: var(--co-accent); }
 }
 
 .ym-co .ym-co-brand-home {

@@ -80,7 +80,7 @@ function HomeHighlights({ posts, onPost }) {
     move(direction);
   }
 
-  return <section className="ym-co-highlights" aria-labelledby={titleId} aria-roledescription="轮播"
+  return <section id="ym-co-home-highlights" tabIndex={-1} className="ym-co-highlights" aria-labelledby={titleId} aria-roledescription="轮播"
     onPointerEnter={event => { if (event.pointerType === "mouse") setHovered(true); }}
     onPointerLeave={event => { if (event.pointerType === "mouse") setHovered(false); }}
     onFocus={event => { if (event.target.matches(":focus-visible")) setPlaying(false); }}>
@@ -220,6 +220,7 @@ export function CommunityShell({
             </div>
             <button className="ym-co-primary" onClick={() => onCompose("question")}>提个问题</button>
             <p className="ym-co-participation">试点成员可浏览和发言</p>
+            {highlights.length > 0 && <a className="ym-co-highlight-shortcut" href="#ym-co-home-highlights">查看重点帖子 ↓</a>}
           </header> : <header className="ym-co-hero">
             <div>
               <span>{circle ? "依门社区 / 圈子" : "依门导航 / 社区"}</span>
